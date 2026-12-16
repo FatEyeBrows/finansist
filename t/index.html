@@ -189,12 +189,14 @@ function enter(i,x){const S=segs(),s=S[i],k=pc(s,x),R=X().roll,uz=!!k&&zok(),uv=
 function goP(p){const[i,x]=at(p);enter(i,x);scr();clock()}
 for(const e of[vd,vz])e.onseeked=()=>{if(e.w!=null){const t=e.w;e.w=null;e.currentTime=t}cover();if(FM.mode==='view'){filmUi();bar()}};
 function play(){if(FM.p>total()-.1)FM.p=0;if(!FM.ok&&zok()){FM.ok=1;vz.muted=true;vz.play().catch(()=>{});vz.pause()}const[i,x]=at(FM.p);FM.pl=true;enter(i,x);if(E().mu&&mus.src){mus.currentTime=FM.p%(mus.duration||1e9);mus.volume=E().mv;mus.play().catch(()=>{})}filmUi();requestAnimationFrame(frame)}
-function stop(){const w=FM.pl;FM.pl=false;vd.pause();vz.pause();mus.pause();if(w)filmUi()}
+function stop(){const w=FM.pl;FM.pl=FM.res=false;vd.pause();vz.pause();mus.pause();if(w)filmUi()}
 function frame(){if(!FM.pl||!FM.on)return;const s=segs()[FM.i],k=FM.k,e=k&&!X().roll?vz:vd,skip=k&&!X().roll&&!zok();
   if(skip||!e.seeking){const x=skip?0:e===vz?ft(s,vz.currentTime,k):vd.currentTime;
     if(skip||x>=pe(s,k)-.02||e.ended){const n=nextP();if(!n){FM.p=total();stop();scr();clock();return}enter(...n)}
     else{FM.x=Math.max(s.a,x);FM.p=start(FM.i)+FM.x-s.a;if(e.paused&&performance.now()-FM.t0>900)return stop()}}
   cover();scr();clock();requestAnimationFrame(frame)}
+// играло, потянул — после отпускания играет дальше с нового места; стояло на паузе — остаётся на паузе
+const going=()=>FM.mode==='view'?!vd.paused:FM.pl,hold=()=>{const w=going()||FM.res;stop();FM.res=w},resume=()=>{if(!FM.res||!FM.on)return;FM.res=false;if(FM.mode==='view'){if(vd.duration-vd.currentTime>.2)vd.play().catch(()=>{})}else if(FM.ed&&FM.p<total()-.15)play()},settle=()=>{clearTimeout(FM.st);if(FM.res)FM.st=setTimeout(()=>{if(!FM.fin)resume()},180)};
 const clock=()=>{$('vt').textContent=mss(tpos())+' / '+mss(FM.mode==='view'?vd.duration||0:total());bar()};
 function title(){const s=FM.mode==='view'?null:segs()[FM.i],x=$('vx');x.textContent=s?s.tt||'':'';x.className=s&&s.tp==='c'?'mid':''}
 const HD=['a','b'].map(k=>{const e=document.createElement('i');e.className='hd h'+k;e.dataset.k=k;return e});
@@ -204,7 +206,7 @@ function toggle(){const q=fv(view());if(!q)return;if(vd.dataset.v!==q.x.id)retur
 const vframe=()=>{if(vd.paused||!FM.on||FM.mode!=='view')return;clock();requestAnimationFrame(vframe)};
 vd.onplay=()=>{if(FM.mode==='view'){filmUi();vframe()}};vd.onpause=vd.onended=()=>{if(FM.mode==='view'){filmUi();noteHint()}};
 function bar(){const s=$('sc');if(!s)return;const T=FM.mode==='view'?vd.duration:total();if(T)s.querySelector('i').style.width=s.querySelector('b').style.left=Math.min(100,tpos()/T*100)+'%'}
-const scrub=f=>{const sc=$('sc');if(!sc)return;const mvx=e=>{const r=sc.getBoundingClientRect();f(Math.max(0,Math.min(.999,(e.clientX-r.left)/r.width)))};sc.onpointerdown=e=>{stop();try{sc.setPointerCapture(e.pointerId)}catch(_){}mvx(e);sc.onpointermove=mvx};sc.onpointerup=sc.onpointercancel=()=>sc.onpointermove=null};
+const scrub=f=>{const sc=$('sc');if(!sc)return;const mvx=e=>{const r=sc.getBoundingClientRect();f(Math.max(0,Math.min(.999,(e.clientX-r.left)/r.width)))};sc.onpointerdown=e=>{hold();try{sc.setPointerCapture(e.pointerId)}catch(_){}mvx(e);sc.onpointermove=mvx};sc.onpointerup=sc.onpointercancel=()=>{sc.onpointermove=null;resume()}};
 function noteHint(){const n=$('nq');if(n)n.placeholder='Правка на '+mss(vd.currentTime)+'…'}
 const RECB='<div class="recb" id="fre"><button class="m" data-f="rx">Отмена</button><span><i class="dot"></i><span id="frt">0:00</span></span><button class="acc" data-f="rok"><b>Готово</b></button></div>';
 function filmPage(v){const q=fv(v);if(!q)return closeFilm();const{f,x}=q,ed=FM.mode!=='view';filmUi();title();
@@ -231,8 +233,8 @@ async function edit(){let q=fv(view());if(!q)return;stop();
   FM.mode='edit';FM.tool='';FM.sig='';FM.pk='';FM.lim='';await setMus();
   $('fb').innerHTML=`${total()>150?'<div id="sc" style="margin-bottom:0"><i></i><b></b></div>':''}<div class="tlw"><div id="tl"><div id="tr"></div></div><div class="ph"></div><div id="bb"></div></div><div class="mu" id="mu"></div><div class="tls" id="t1"></div><div id="pn"></div>${RECB}<button class="btn" data-f="sum">Дальше</button>`;$('fb').scrollTop=0;
   FM.i=-1;const p=Math.min(FM.p,total()-.05);[FM.i]=at(p);strip();draw();scrub(k=>goP(k*total()));const l=$('tl');
-  l.onscroll=()=>{if(FM.pl||FM.drag||performance.now()<FM.auto)return;cancelAnimationFrame(FM.rq);FM.rq=requestAnimationFrame(()=>{if(!FM.ed||FM.pl||FM.drag)return;enter(...at(Math.min(total()-.04,l.scrollLeft/PX)));clock()})};
-  l.onpointerdown=e=>{const h=e.target.closest('.hd');if(h)grab(e,h);else{FM.auto=0;if(FM.pl)stop()}};l.addEventListener('touchstart',e=>{if(e.target.closest('.hd'))e.preventDefault();else FM.auto=0},{passive:false});
+  l.onscroll=()=>{settle();if(FM.pl||FM.drag||performance.now()<FM.auto)return;cancelAnimationFrame(FM.rq);FM.rq=requestAnimationFrame(()=>{if(!FM.ed||FM.pl||FM.drag)return;enter(...at(Math.min(total()-.04,l.scrollLeft/PX)));clock()})};
+  l.onpointerdown=e=>{const h=e.target.closest('.hd');if(h)grab(e,h);else{FM.auto=0;hold()}};l.onpointerup=settle;for(const k of['touchend','touchcancel'])l.addEventListener(k,e=>{FM.fin=e.touches.length>0;settle()});l.addEventListener('touchstart',e=>{if(e.target.closest('.hd'))e.preventDefault();else{FM.auto=0;FM.fin=true}},{passive:false});
   goP(p);panel()}
 // края кадра: тянешь — кадр длиннее или короче, как в DaVinci
 const fr=x=>Math.round(x*25)/25;
@@ -285,7 +287,7 @@ async function filmAct(k){const q=fv(view());if(!q)return;if(k==='mic')recNote()
 function leave(){stop();const m=FM.from;FM.mode='view';FM.ed=null;FM.k='';FM.sig='';vd.muted=false;vd.volume=1;cover();vz.style.opacity=0;if(m){FM.ver=m;pickVer()}else draw()}
 $('pp').onclick=toggle;$('fbk').onclick=()=>{recStop(false);if(FM.mode==='sum')edit();else if(FM.mode==='edit')leave();else closeFilm()};
 $('fr').onclick=async()=>{if(FM.mode==='edit')return undo();const q=fv(view());if(!q||!FM.blob)return;try{await navigator.share({files:[new File([FM.blob],q.f.name+' '+q.x.name+'.mp4',{type:'video/mp4'})]})}catch(_){}};
-$('fb').addEventListener('click',e=>{if(e.target.closest('.hd')||FM.drag)return;const b=e.target.closest('[data-f],[data-ver],[data-seek],[data-ndel],[data-tool],[data-st],[data-sg]');if(!b||b.disabled)return;const D=b.dataset;if(D.f)filmAct(D.f);else if(D.ver){if(D.ver!==FM.ver){FM.ver=D.ver;pickVer()}}else if(D.seek!=null){vd.pause();vd.currentTime=+D.seek}else if(D.ndel)ev('film_ndel',{note:D.ndel});else if(D.tool)tool(D.tool);else if(D.st)step(D.st);else if(D.sg){stop();enter(...at(start(+D.sg)+.02));clock();FM.auto=performance.now()+450;$('tl').scrollTo({left:FM.p*PX,behavior:'smooth'})}});
+$('fb').addEventListener('click',e=>{if(e.target.closest('.hd')||FM.drag)return;const b=e.target.closest('[data-f],[data-ver],[data-seek],[data-ndel],[data-tool],[data-st],[data-sg]');if(!b||b.disabled)return;const D=b.dataset;if(D.f)filmAct(D.f);else if(D.ver){if(D.ver!==FM.ver){FM.ver=D.ver;pickVer()}}else if(D.seek!=null){vd.pause();vd.currentTime=+D.seek}else if(D.ndel)ev('film_ndel',{note:D.ndel});else if(D.tool)tool(D.tool);else if(D.st)step(D.st);else if(D.sg){const r=FM.res;stop();enter(...at(start(+D.sg)+.02));clock();if(r)play();else{FM.auto=performance.now()+450;$('tl').scrollTo({left:FM.p*PX,behavior:'smooth'})}}});
 // --- действия
 function taskSheet(t){let d=t?t.due.slice(0,10):'',h=t&&t.due.length>10?t.due.slice(11,16):'';$('sb').innerHTML=`<h3>${t?'Дело':'Новое дело'}</h3><input class="f" id="tt" placeholder="Что сделать" autocomplete="off"><div class="chips" id="td"></div><button class="btn" id="ts">${t?'Сохранить':'Добавить'}</button>${t?'<button class="btn s" id="tx" style="margin-top:10px">Удалить</button>':''}`;
   const ch=()=>{$('td').innerHTML=`<button data-d="" class="${d?'':'on'}">Без срока</button><button data-d="${today()}" class="${d===today()?'on':''}">Сегодня</button><button data-d="${plus(1)}" class="${d===plus(1)?'on':''}">Завтра</button><label class="${d&&d!==today()&&d!==plus(1)?'on':''}">${d&&d!==today()&&d!==plus(1)?dname(d):'Дата'}<input type="date" id="dd" value="${d}" aria-label="Дата"></label>${d?`<label class="${h?'on':''}">${h||'Время'}<input type="time" id="hh" value="${h}" aria-label="Время"></label>`:''}`;$('dd').onchange=e=>{d=e.target.value;ch()};if(d)$('hh').onchange=e=>{h=e.target.value;ch()}};
