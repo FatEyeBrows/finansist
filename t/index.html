@@ -90,16 +90,26 @@ let fresh=false,LN='';const linkT=()=>!navigator.onLine?'Жду сеть…':!on
 function link(){const t=linkT(),e=$('ln');e.style.display=tab==='chat'?'none':'';if(t!==LN){LN=t;e.className=t==='На связи'?'':'w';e.lastChild.textContent=t;if(tab==='chat')draw()}}
 addEventListener('offline',link);
 const setOn=v=>{if(online!==v){online=v;draw()}};
-let pop='';let fl=false;async function flush(){if(fl||!K||!HK)return;fl=true;try{let e;while(e=pend.find(e=>!e.sent)){const{sent,...d}=e;if((await net(0,{t:1,enc:await enc(JSON.stringify(d))})).trim()!=='ok')throw 0;e.sent=Date.now();await kset('pend',pend);setOn(true);draw();tick()}}catch(_){setOn(false)}fl=false}
+// прямой разговор с Маком (адрес приходит в зашифрованном состоянии); не отвечает — всё идёт через Google, как раньше. Событие может уйти обеими дорогами: Мак узнаёт повтор по id
+let dAt=0,dV='',dF=0,dL=false,dC=null,dW=null;const dU=()=>base.dir||'',dOk=()=>!!dU()&&Date.now()-dAt<40000;
+const dq=async(p,body,ms,c=new AbortController())=>{const t=setTimeout(()=>c.abort(),ms);try{const r=await fetch(dU()+p,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:K+'\n'+body,signal:c.signal,cache:'no-store',referrerPolicy:'no-referrer'});if(!r.ok)throw 0;return await r.text()}finally{clearTimeout(t)}};
+async function direct(){if(dL||!K||!HK)return;dL=true;while(dU()&&!document.hidden){const c=dC=new AbortController();
+  try{const l=JSON.parse(await dec(await dq('/l',dV,35000,c)));dV=l.v;dAt=Date.now();dF=0;setOn(true);got(l);if(pend.some(e=>!e.dr))flush()}
+  catch(_){if(c.own)continue;const was=dAt;dAt=0;dV='';if(was)tick();await new Promise(r=>{dW=r;setTimeout(r,Math.min(60000,1500*2**dF++))})}}dL=false}
+const dAgain=()=>{dF=0;if(dC){dC.own=1;dC.abort()}if(dW)dW();direct()};
+let pop='';let fl=false;async function flush(){if(fl||!K||!HK)return;fl=true;try{let e;while(e=pend.find(e=>!e.sent||dOk()&&!e.dr)){const{sent,dr,...d}=e;
+  if(dOk()){let ok=0;try{const s=await enc(JSON.stringify(d));ok=(await dq('/e',s,5000+s.length/20)).trim()==='ok'}catch(_){}if(ok){e.dr=1;e.sent=Date.now();await kset('pend',pend);setOn(true);draw();continue}dAt=0;dV='';if(e.sent)continue}
+  if((await net(0,{t:1,enc:await enc(JSON.stringify(d))})).trim()!=='ok')throw 0;e.sent=Date.now();await kset('pend',pend);setOn(true);draw();tick()}}catch(_){if(!dOk())setOn(false)}fl=false}
 let ll=0,sl=false,tm;   // live — внахлёст (Google отвечает ~3 с), state — по одному
-async function loadState(){if(sl)return;sl=true;try{const t=await net({f:'state'});if(t.trim()){const b=JSON.parse(await dec(t));if(b.rev>=base.rev||b.at>(base.at||0)){const A=new Set(b.acks),bad=pend.find(e=>b.bad[e.id]);base=b;pend=pend.filter(e=>!A.has(e.id));await kset('base',base);await kset('pend',pend);if(bad)toast((bad.type==='tx'||bad.type==='card'?'Трата не записалась: ':'')+b.bad[bad.id])}}draw();pushSync()}catch(_){}sl=false}
+async function loadState(){if(sl)return;sl=true;try{const t=dOk()?await dq('/s','',8000).catch(()=>{dAt=0;dV='';return net({f:'state'})}):await net({f:'state'});if(t.trim()){const b=JSON.parse(await dec(t));if(b.rev>=base.rev||b.at>(base.at||0)){const A=new Set(b.acks),bad=pend.find(e=>b.bad[e.id]);base=b;pend=pend.filter(e=>!A.has(e.id));await kset('base',base);await kset('pend',pend);if(bad)toast((bad.type==='tx'||bad.type==='card'?'Трата не записалась: ':'')+b.bad[bad.id])}}draw();pushSync();direct()}catch(_){}sl=false;if(dOk()&&live.rev>base.rev)setTimeout(loadState,300)}
 async function pull(){if(ll>2||!K||!HK||document.hidden)return;ll++;try{
-  const s=await net({f:'live'});setOn(true);if(s.trim()){const l=JSON.parse(await dec(s));if((l.n||0)<(live.n||0))fresh=true;else{live=l;if(l.rev!==base.rev)loadState().then(()=>{fresh=true;link()});else fresh=true;
-    let re=0;for(const e of pend)if(e.sent&&l.at*1000>e.sent+240000){delete e.sent;re=1}if(re)flush();   // Мак на связи, а событие не увидел — шлём ещё раз, по id он узнает повтор
-    draw()}}}catch(_){if(ll<2)setOn(false)}ll--}
+  const s=await net({f:'live'});setOn(true);if(s.trim())got(JSON.parse(await dec(s)))}catch(_){if(ll<2&&!dOk())setOn(false)}ll--}
+function got(l){if((l.n||0)<(live.n||0))fresh=true;else{live=l;if(l.rev!==base.rev)loadState().then(()=>{fresh=true;link()});else fresh=true;
+    let re=0;for(const e of pend)if(e.sent&&l.at*1000>e.sent+240000){delete e.sent;delete e.dr;re=1}if(re)flush();   // Мак на связи, а событие не увидел — шлём ещё раз, по id он узнает повтор
+    draw()}}
 const waits=()=>pend.length||(base.jobs||[]).length||(base.builds||[]).some(b=>!b.err)||(base.fnotes||[]).some(n=>n.st==='rec')||view().chats.some(c=>c.msgs.length&&c.msgs[c.msgs.length-1].me);
-function tick(){clearTimeout(tm);const f=online&&macOn()&&waits();const p=pull();if(pend.some(e=>!e.sent))flush();const next=()=>{clearTimeout(tm);tm=setTimeout(tick,!online?8000:waits()?macOn()?1200:10000:25000)};f?next():p.then(next)}
-addEventListener('online',()=>{flush();tick()});document.addEventListener('visibilitychange',()=>{if(document.hidden)link.t=Date.now();else{opened();if(Date.now()-(link.t||0)>10000)fresh=false;draw();flush();tick()}});
+function tick(){clearTimeout(tm);direct();const f=!dOk()&&online&&macOn()&&waits();const p=pull();if(pend.some(e=>!e.sent))flush();const next=()=>{clearTimeout(tm);tm=setTimeout(tick,dOk()?25000:!online?8000:waits()?macOn()?1200:10000:25000)};f?next():p.then(next)}
+addEventListener('online',()=>{dAgain();flush();tick()});document.addEventListener('visibilitychange',()=>{if(document.hidden)link.t=Date.now();else{dAgain();opened();if(Date.now()-(link.t||0)>10000)fresh=false;draw();flush();tick()}});
 // --- Markdown (сначала экранируем всё)
 const inl=s=>s.replace(/`([^`]+)`/g,(_,x)=>'<code>'+x.replace(/\*/g,'&#42;')+'</code>').replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/(^|[\s(])\*([^*\s][^*]*)\*/g,'$1<i>$2</i>');
 function md(src){const L=esc(src).split('\n'),o=[];let i=0;const cell=l=>l.trim().replace(/^\||\|$/g,'').split('|').map(x=>inl(x.trim()));
