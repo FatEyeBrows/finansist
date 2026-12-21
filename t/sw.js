@@ -1,5 +1,5 @@
 // страница открывается без связи: копия в телефоне, свежая подтягивается в фоне. Данные (Google) не трогаем — их хранит сама страница
-const C='t-v12';
+const C='t-v13';
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.add('./index.html')).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('t-')&&x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{
